@@ -66,6 +66,7 @@
                         あと <span id="daysRemaining" class="text-blue-600 text-5xl"></span> 日
                     </div>
                     <p class="text-gray-600 text-sm" id="messageDisplay"></p>
+                    <p class="text-gray-400 text-xs mt-1 hidden" id="subMessageDisplay"></p>
                 </div>
 
                 <!-- 到達度試験までのカウントダウン -->
@@ -101,6 +102,7 @@
             const targetDateDisplay = document.getElementById('targetDateDisplay');
             const daysRemaining = document.getElementById('daysRemaining');
             const messageDisplay = document.getElementById('messageDisplay');
+            const subMessageDisplay = document.getElementById('subMessageDisplay');
 
             const achievementResultArea = document.getElementById('achievementResultArea');
             const achievementTargetDisplay = document.getElementById('achievementTargetDisplay');
@@ -160,14 +162,18 @@
                 if (diffDays > 0) {
                     daysRemaining.textContent = diffDays;
                     messageDisplay.textContent = '準備を始めるための決戦の日です！';
+                    subMessageDisplay.textContent = 'インターンシップから採用に繋がる企業も一部あり';
+                    subMessageDisplay.classList.remove('hidden');
                     daysRemaining.className = "text-blue-600 text-5xl"; // 色を戻す
                 } else if (diffDays === 0) {
                     daysRemaining.textContent = "0";
                     messageDisplay.textContent = '今日がまさにその日です！';
+                    subMessageDisplay.classList.add('hidden');
                     daysRemaining.className = "text-green-600 text-5xl";
                 } else {
                     daysRemaining.textContent = Math.abs(diffDays);
                     messageDisplay.textContent = '日はすでに過ぎています。今すぐ動き出しましょう！';
+                    subMessageDisplay.classList.add('hidden');
                     daysRemaining.className = "text-red-600 text-5xl";
                 }
 
