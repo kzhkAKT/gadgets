@@ -1,0 +1,2678 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <!-- 外部リンク遷移時にリファラ（遷移元URL）を送信しない -->
+  <meta name="referrer" content="no-referrer">
+  <meta name="description" content="インフルエンザおよび新型コロナウイルス感染症の発症日・回復日から、学校における最短の登校可能日を確認できる参考ツールです。">
+  <!--
+    【GitHub Pages公開時の推奨セキュリティ設定】
+    必要に応じて以下のContent-Security-Policyメタタグを有効化してください。
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; form-action 'none'; base-uri 'none';">
+  -->
+  <title>出席停止期間確認ツール</title>
+
+  <style>
+    /* ==========================================================================
+       1. デザイントークン（ライトモード / ダークモード対応）
+       WCAG 2.1 AAのコントラスト比（通常テキスト4.5:1以上）を意識した配色
+       ========================================================================== */
+    :root {
+      --bg-page: #f4f6f9;
+      --bg-surface: #ffffff;
+      --bg-subtle: #f0f4f8;
+      --bg-accent-soft: #e6f0fa;
+      --bg-success-soft: #e7f6ed;
+      --bg-warning-soft: #fff6e0;
+      --bg-danger-soft: #fdecec;
+      --bg-info-soft: #eef2ff;
+
+      --text-primary: #1a202c;
+      --text-secondary: #4a5568;
+      --text-muted: #596577;
+      --text-on-accent: #ffffff;
+
+      --accent: #0f52ba;
+      --accent-hover: #0a3d8f;
+      --border: #cbd5e1;
+      --border-strong: #94a3b8;
+
+      --success: #146c43;
+      --success-border: #86efac;
+      --warning: #8a5300;
+      --warning-border: #f5c26b;
+      --danger: #b91c1c;
+      --danger-border: #fca5a5;
+      --info: #3730a3;
+      --info-border: #c7d2fe;
+
+      --focus-ring: #0f52ba;
+      --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
+      --shadow-md: 0 4px 12px rgba(15, 23, 42, 0.08);
+      --radius-sm: 8px;
+      --radius-md: 12px;
+      --radius-lg: 16px;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Yu Gothic UI", "Yu Gothic", Meiryo, sans-serif;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg-page: #0f172a;
+        --bg-surface: #1e293b;
+        --bg-subtle: #273549;
+        --bg-accent-soft: #172a46;
+        --bg-success-soft: #0f2f21;
+        --bg-warning-soft: #33250b;
+        --bg-danger-soft: #3b1518;
+        --bg-info-soft: #1e1b4b;
+
+        --text-primary: #f1f5f9;
+        --text-secondary: #cbd5e1;
+        --text-muted: #94a3b8;
+        --text-on-accent: #0f172a;
+
+        --accent: #60a5fa;
+        --accent-hover: #93c5fd;
+        --border: #475569;
+        --border-strong: #64748b;
+
+        --success: #4ade80;
+        --success-border: #166534;
+        --warning: #fbbf24;
+        --warning-border: #92400e;
+        --danger: #f87171;
+        --danger-border: #991b1b;
+        --info: #a5b4fc;
+        --info-border: #3730a3;
+
+        --focus-ring: #93c5fd;
+        --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+        --shadow-md: 0 4px 14px rgba(0, 0, 0, 0.4);
+      }
+    }
+
+    /* ==========================================================================
+       2. ベーススタイル・アクセシビリティ補助
+       ========================================================================== */
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      font-size: 16px;
+      -webkit-text-size-adjust: 100%;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: var(--font-sans);
+      font-size: 1rem;
+      line-height: 1.65;
+      color: var(--text-primary);
+      background-color: var(--bg-page);
+      overflow-x: hidden;
+    }
+
+    /* スクリーンリーダー専用テキスト */
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    /* キーボードフォーカス可視化 */
+    :focus-visible {
+      outline: 3px solid var(--focus-ring);
+      outline-offset: 2px;
+    }
+
+    /* モーション軽減設定への対応 */
+    @media (prefers-reduced-motion: reduce) {
+      *,
+      *::before,
+      *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+      }
+    }
+
+    /* ==========================================================================
+       3. レイアウトコンテナ・ヘッダー
+       ========================================================================== */
+    .container {
+      width: 100%;
+      max-width: 680px;
+      margin: 0 auto;
+      padding: 16px 14px 48px;
+    }
+
+    .app-header {
+      background-color: var(--bg-surface);
+      border-bottom: 1px solid var(--border);
+      padding: 16px 14px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .app-header-inner {
+      max-width: 680px;
+      margin: 0 auto;
+    }
+
+    .app-title {
+      margin: 0 0 6px;
+      font-size: 1.35rem;
+      font-weight: 700;
+      line-height: 1.35;
+      color: var(--text-primary);
+    }
+
+    .app-subtitle {
+      margin: 0 0 10px;
+      font-size: 0.95rem;
+      color: var(--text-secondary);
+    }
+
+    .header-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 14px;
+      font-size: 0.85rem;
+      color: var(--text-muted);
+    }
+
+    .header-meta-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background-color: var(--bg-subtle);
+      padding: 3px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+    }
+
+    /* JavaScript無効時の案内 */
+    .noscript-banner {
+      background-color: var(--bg-danger-soft);
+      border: 2px solid var(--danger);
+      color: var(--danger);
+      padding: 16px;
+      border-radius: var(--radius-md);
+      margin-bottom: 20px;
+      font-weight: 700;
+    }
+
+    /* ==========================================================================
+       4. カード・セクション共通
+       ========================================================================== */
+    .card {
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 20px 16px;
+      margin-bottom: 20px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .section-heading {
+      margin: 0 0 14px;
+      font-size: 1.15rem;
+      font-weight: 700;
+      color: var(--text-primary);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .step-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 26px;
+      height: 26px;
+      padding: 0 8px;
+      border-radius: 999px;
+      background-color: var(--accent);
+      color: var(--text-on-accent);
+      font-size: 0.85rem;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+
+    /* ==========================================================================
+       5. フォーム要素（タップしやすいサイズ・明確な選択状態）
+       ========================================================================== */
+    .form-group {
+      margin-bottom: 22px;
+    }
+
+    .form-group:last-child {
+      margin-bottom: 0;
+    }
+
+    fieldset {
+      border: none;
+      margin: 0;
+      padding: 0;
+    }
+
+    legend {
+      display: block;
+      width: 100%;
+      font-weight: 700;
+      font-size: 1rem;
+      margin-bottom: 10px;
+      color: var(--text-primary);
+    }
+
+    /* 選択カード（感染症選択・症状有無・回復状況） */
+    .choice-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 10px;
+    }
+
+    @media (min-width: 480px) {
+      .choice-grid--two-col {
+        grid-template-columns: 1fr 1fr;
+      }
+    }
+
+    .choice-card {
+      position: relative;
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      min-height: 54px;
+      padding: 14px 14px;
+      background-color: var(--bg-surface);
+      border: 2px solid var(--border);
+      border-radius: var(--radius-md);
+      cursor: pointer;
+      transition: border-color 0.15s ease, background-color 0.15s ease;
+    }
+
+    .choice-card:hover {
+      border-color: var(--border-strong);
+      background-color: var(--bg-subtle);
+    }
+
+    .choice-card input[type="radio"] {
+      position: absolute;
+      opacity: 0;
+      width: 1px;
+      height: 1px;
+      margin: 0;
+    }
+
+    .choice-card:has(input[type="radio"]:focus-visible) {
+      outline: 3px solid var(--focus-ring);
+      outline-offset: 2px;
+    }
+
+    .choice-card.is-selected {
+      border-color: var(--accent);
+      background-color: var(--bg-accent-soft);
+    }
+
+    .choice-indicator {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      border: 2px solid var(--border-strong);
+      background-color: var(--bg-surface);
+      color: var(--text-on-accent);
+      font-size: 0.85rem;
+      font-weight: 700;
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+
+    .choice-card.is-selected .choice-indicator {
+      border-color: var(--accent);
+      background-color: var(--accent);
+    }
+
+    .choice-content {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .choice-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px 8px;
+    }
+
+    .choice-title {
+      font-weight: 700;
+      font-size: 1rem;
+      color: var(--text-primary);
+      word-break: break-word;
+    }
+
+    .selected-pill {
+      display: none;
+      font-size: 0.75rem;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background-color: var(--accent);
+      color: var(--text-on-accent);
+    }
+
+    .choice-card.is-selected .selected-pill {
+      display: inline-block;
+    }
+
+    .choice-desc {
+      margin: 4px 0 0;
+      font-size: 0.875rem;
+      color: var(--text-secondary);
+    }
+
+    /* ラベル・日付入力 */
+    .field-label {
+      display: block;
+      font-weight: 700;
+      font-size: 1rem;
+      margin-bottom: 6px;
+      color: var(--text-primary);
+    }
+
+    .required-tag {
+      display: inline-block;
+      margin-left: 6px;
+      padding: 1px 7px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      border-radius: 4px;
+      background-color: var(--bg-danger-soft);
+      color: var(--danger);
+      border: 1px solid var(--danger-border);
+      vertical-align: middle;
+    }
+
+    .field-help {
+      margin: 0 0 10px;
+      padding: 10px 12px;
+      font-size: 0.875rem;
+      color: var(--text-secondary);
+      background-color: var(--bg-subtle);
+      border-left: 3px solid var(--border-strong);
+      border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+    }
+
+    .date-input {
+      display: block;
+      width: 100%;
+      max-width: 100%;
+      min-height: 48px;
+      padding: 10px 12px;
+      font-family: inherit;
+      font-size: 1.05rem;
+      color: var(--text-primary);
+      background-color: var(--bg-surface);
+      border: 2px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      appearance: none;
+      -webkit-appearance: none;
+    }
+
+    .date-input:focus {
+      border-color: var(--accent);
+    }
+
+    .date-input[aria-invalid="true"] {
+      border-color: var(--danger);
+      background-color: var(--bg-danger-soft);
+    }
+
+    .field-error {
+      margin: 6px 0 0;
+      font-size: 0.9rem;
+      font-weight: 700;
+      color: var(--danger);
+      display: flex;
+      align-items: flex-start;
+      gap: 6px;
+    }
+
+    .field-warning {
+      margin: 8px 0 0;
+      padding: 10px 12px;
+      font-size: 0.9rem;
+      color: var(--warning);
+      background-color: var(--bg-warning-soft);
+      border: 1px solid var(--warning-border);
+      border-radius: var(--radius-sm);
+    }
+
+    .form-error-summary {
+      margin-bottom: 16px;
+      padding: 12px 14px;
+      background-color: var(--bg-danger-soft);
+      border: 2px solid var(--danger);
+      border-radius: var(--radius-md);
+      color: var(--danger);
+      font-weight: 700;
+      font-size: 0.95rem;
+    }
+
+    /* ボタン群 */
+    .button-group {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-top: 24px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      width: 100%;
+      min-height: 48px;
+      padding: 12px 18px;
+      font-family: inherit;
+      font-size: 1.05rem;
+      font-weight: 700;
+      border-radius: var(--radius-md);
+      cursor: pointer;
+      border: 2px solid transparent;
+      text-decoration: none;
+      transition: background-color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .btn-primary {
+      background-color: var(--accent);
+      color: var(--text-on-accent);
+      min-height: 52px;
+    }
+
+    .btn-primary:hover {
+      background-color: var(--accent-hover);
+    }
+
+    .btn-secondary {
+      background-color: var(--bg-surface);
+      color: var(--text-primary);
+      border-color: var(--border-strong);
+      min-height: 44px;
+      font-size: 0.95rem;
+    }
+
+    .btn-secondary:hover {
+      background-color: var(--bg-subtle);
+    }
+
+    /* ==========================================================================
+       6. 結果表示エリア
+       ========================================================================== */
+    .stale-notice {
+      margin-bottom: 14px;
+      padding: 10px 14px;
+      background-color: var(--bg-warning-soft);
+      border: 1px solid var(--warning-border);
+      border-radius: var(--radius-sm);
+      color: var(--warning);
+      font-size: 0.9rem;
+      font-weight: 700;
+    }
+
+    .result-card {
+      border: 2px solid var(--accent);
+      box-shadow: var(--shadow-md);
+    }
+
+    .result-card.is-stale {
+      opacity: 0.72;
+    }
+
+    /* 最重要表示（登校可能日） */
+    .hero-result {
+      padding: 20px 16px;
+      border-radius: var(--radius-md);
+      background-color: var(--bg-success-soft);
+      border: 2px solid var(--success-border);
+      text-align: center;
+      margin-bottom: 20px;
+    }
+
+    .hero-result--pending {
+      background-color: var(--bg-warning-soft);
+      border-color: var(--warning-border);
+      text-align: left;
+    }
+
+    .hero-label {
+      margin: 0 0 8px;
+      font-size: 0.95rem;
+      font-weight: 700;
+      color: var(--success);
+    }
+
+    .hero-result--pending .hero-label {
+      color: var(--warning);
+    }
+
+    .hero-date {
+      margin: 0 0 10px;
+      font-size: clamp(1.6rem, 6.5vw, 2.25rem);
+      font-weight: 800;
+      line-height: 1.25;
+      color: var(--text-primary);
+      letter-spacing: 0.02em;
+    }
+
+    .hero-sentence {
+      margin: 0;
+      font-size: 0.95rem;
+      color: var(--text-primary);
+      font-weight: 600;
+    }
+
+    .pending-reference-box {
+      margin-top: 14px;
+      padding: 12px 14px;
+      background-color: var(--bg-surface);
+      border: 1px dashed var(--warning-border);
+      border-radius: var(--radius-sm);
+    }
+
+    .pending-reference-label {
+      margin: 0 0 4px;
+      font-size: 0.875rem;
+      color: var(--text-secondary);
+      font-weight: 700;
+    }
+
+    .pending-reference-date {
+      margin: 0;
+      font-size: 1.25rem;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    /* 結果サブブロック */
+    .result-block {
+      padding: 16px 0;
+      border-top: 1px solid var(--border);
+    }
+
+    .result-block-title {
+      margin: 0 0 10px;
+      font-size: 1.05rem;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .period-box {
+      padding: 14px;
+      background-color: var(--bg-subtle);
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      font-size: 1.05rem;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .reason-list {
+      list-style: none;
+      margin: 0 0 12px;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .reason-item {
+      padding: 12px;
+      background-color: var(--bg-subtle);
+      border-radius: var(--radius-sm);
+      border-left: 4px solid var(--accent);
+    }
+
+    .reason-item-title {
+      font-weight: 700;
+      color: var(--text-primary);
+      margin: 0 0 4px;
+    }
+
+    .reason-item-detail {
+      margin: 0;
+      font-size: 0.92rem;
+      color: var(--text-secondary);
+    }
+
+    .reason-summary {
+      margin: 0;
+      font-size: 0.95rem;
+      color: var(--text-primary);
+    }
+
+    /* ==========================================================================
+       7. 縦型タイムライン（スマホ最適化・横スクロールなし）
+       ========================================================================== */
+    .timeline {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      position: relative;
+    }
+
+    .timeline-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      padding: 10px 12px;
+      margin-bottom: 8px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background-color: var(--bg-surface);
+    }
+
+    .timeline-item:last-child {
+      margin-bottom: 0;
+    }
+
+    .timeline-item--onset {
+      border-left: 5px solid var(--accent);
+      background-color: var(--bg-accent-soft);
+    }
+
+    .timeline-item--recovery {
+      border-left: 5px solid var(--info);
+      background-color: var(--bg-info-soft);
+    }
+
+    .timeline-item--suspended {
+      border-left: 5px solid var(--border-strong);
+      background-color: var(--bg-subtle);
+    }
+
+    .timeline-item--return {
+      border-left: 5px solid var(--success);
+      background-color: var(--bg-success-soft);
+      border-color: var(--success-border);
+    }
+
+    .timeline-item--reference {
+      border-left: 5px solid var(--warning);
+      background-color: var(--bg-warning-soft);
+      border-color: var(--warning-border);
+    }
+
+    .timeline-date-col {
+      min-width: 104px;
+      flex-shrink: 0;
+    }
+
+    .timeline-date {
+      display: block;
+      font-weight: 700;
+      font-size: 0.95rem;
+      color: var(--text-primary);
+    }
+
+    .timeline-daycount {
+      display: inline-block;
+      margin-top: 2px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--text-secondary);
+      background-color: var(--bg-surface);
+      padding: 1px 7px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+    }
+
+    .timeline-status-col {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .timeline-status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-weight: 700;
+      font-size: 0.95rem;
+      color: var(--text-primary);
+      word-break: break-word;
+    }
+
+    .timeline-status-sub {
+      margin: 2px 0 0;
+      font-size: 0.85rem;
+      color: var(--text-secondary);
+    }
+
+    /* 注意事項ボックス */
+    .notice-box {
+      padding: 14px;
+      border-radius: var(--radius-md);
+      margin-bottom: 12px;
+      font-size: 0.95rem;
+    }
+
+    .notice-box:last-child {
+      margin-bottom: 0;
+    }
+
+    .notice-box--general {
+      background-color: var(--bg-subtle);
+      border: 1px solid var(--border);
+    }
+
+    .notice-box--post-return {
+      background-color: var(--bg-info-soft);
+      border: 1px solid var(--info-border);
+    }
+
+    .notice-box--school {
+      background-color: var(--bg-warning-soft);
+      border: 2px solid var(--warning-border);
+    }
+
+    .notice-box-title {
+      margin: 0 0 6px;
+      font-weight: 700;
+      font-size: 0.98rem;
+      color: var(--text-primary);
+    }
+
+    .notice-box p {
+      margin: 0 0 8px;
+    }
+
+    .notice-box p:last-child {
+      margin-bottom: 0;
+    }
+
+    .result-actions {
+      margin-top: 16px;
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    /* ==========================================================================
+       8. アコーディオン（FAQ・変更履歴）と公式リンク
+       ========================================================================== */
+    .accordion-item {
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      margin-bottom: 10px;
+      background-color: var(--bg-surface);
+      overflow: hidden;
+    }
+
+    .accordion-item:last-child {
+      margin-bottom: 0;
+    }
+
+    .accordion-summary {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      min-height: 48px;
+      padding: 12px 14px;
+      font-weight: 700;
+      font-size: 0.98rem;
+      color: var(--text-primary);
+      cursor: pointer;
+      list-style: none;
+    }
+
+    .accordion-summary::-webkit-details-marker {
+      display: none;
+    }
+
+    .accordion-summary::after {
+      content: "＋";
+      font-size: 1.1rem;
+      font-weight: 700;
+      color: var(--accent);
+      flex-shrink: 0;
+    }
+
+    details[open] > .accordion-summary::after {
+      content: "−";
+    }
+
+    .accordion-body {
+      padding: 0 14px 14px;
+      border-top: 1px solid var(--border);
+      padding-top: 12px;
+      font-size: 0.95rem;
+      color: var(--text-secondary);
+    }
+
+    .accordion-body p {
+      margin: 0 0 8px;
+    }
+
+    .accordion-body p:last-child {
+      margin-bottom: 0;
+    }
+
+    /* 公式リンク一覧 */
+    .official-links-list {
+      list-style: none;
+      margin: 12px 0 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .official-link-anchor {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      min-height: 48px;
+      padding: 12px 14px;
+      background-color: var(--bg-subtle);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      color: var(--accent);
+      font-weight: 700;
+      font-size: 0.95rem;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+      word-break: break-word;
+    }
+
+    .official-link-anchor:hover {
+      background-color: var(--bg-accent-soft);
+      border-color: var(--accent);
+    }
+
+    .file-type-badge {
+      display: inline-block;
+      padding: 1px 7px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      border-radius: 4px;
+      background-color: var(--bg-danger-soft);
+      color: var(--danger);
+      border: 1px solid var(--danger-border);
+      text-decoration: none;
+    }
+
+    .external-icon {
+      display: inline-block;
+      font-size: 0.9rem;
+      text-decoration: none;
+    }
+
+    /* 変更履歴リスト */
+    .changelog-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .changelog-item {
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.9rem;
+    }
+
+    .changelog-item:last-child {
+      padding-bottom: 0;
+      border-bottom: none;
+    }
+
+    .changelog-meta {
+      font-weight: 700;
+      color: var(--text-primary);
+      margin-bottom: 2px;
+    }
+
+    .disclaimer-text p {
+      margin: 0 0 10px;
+      font-size: 0.92rem;
+      color: var(--text-secondary);
+    }
+
+    .disclaimer-text p:last-child {
+      margin-bottom: 0;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    /* ==========================================================================
+       9. 印刷用スタイル
+       ========================================================================== */
+    @media print {
+      body {
+        background: #ffffff;
+        color: #000000;
+        font-size: 11pt;
+      }
+
+      .app-header {
+        box-shadow: none;
+        border-bottom: 2px solid #000000;
+      }
+
+      .card {
+        box-shadow: none;
+        border: 1px solid #666666;
+        break-inside: avoid;
+      }
+
+      .no-print,
+      #input-section {
+        display: none !important;
+      }
+
+      .timeline-item {
+        break-inside: avoid;
+      }
+
+      a::after {
+        content: " (" attr(href) ")";
+        font-size: 9pt;
+        font-weight: normal;
+        word-break: break-all;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- ヘッダー（アプリ名・説明・基準バージョン・更新日はAPP_CONFIGから自動反映） -->
+  <header class="app-header">
+    <div class="app-header-inner">
+      <h1 class="app-title" id="app-title">出席停止期間確認ツール</h1>
+      <p class="app-subtitle" id="app-subtitle">発症日と回復日から、最短の登校可能日を確認できます。</p>
+      <div class="header-meta" aria-label="基準情報">
+        <span class="header-meta-item" id="header-version"></span>
+        <span class="header-meta-item" id="header-updated"></span>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- JavaScript無効時の案内 -->
+    <noscript>
+      <div class="noscript-banner" role="alert">
+        JavaScriptが無効になっているため、登校可能日の計算を実行できません。ブラウザの設定でJavaScriptを有効にしてからご利用ください。
+      </div>
+    </noscript>
+
+    <!-- 入力セクション -->
+    <section class="card" id="input-section" aria-labelledby="form-heading">
+      <h2 class="section-heading" id="form-heading">
+        <span class="step-badge" aria-hidden="true">入力</span>
+        感染症と日付を入力してください
+      </h2>
+
+      <!-- フォーム全体エラーサマリー -->
+      <div id="form-error-summary" class="form-error-summary hidden" role="alert"></div>
+
+      <form id="calculator-form" novalidate autocomplete="off">
+        <!-- 1. 感染症の選択 -->
+        <div class="form-group">
+          <fieldset>
+            <legend>1. 感染症の種類を選択してください <span class="required-tag">必須</span></legend>
+            <div class="choice-grid choice-grid--two-col" id="disease-options">
+              <!-- APP_CONFIGから自動生成 -->
+            </div>
+            <p class="field-error hidden" id="error-disease" role="alert"></p>
+          </fieldset>
+        </div>
+
+        <!-- 2. 症状の有無（新型コロナウイルス感染症選択時のみ表示） -->
+        <div class="form-group hidden" id="symptom-status-group">
+          <fieldset>
+            <legend>2. 症状の有無を選択してください <span class="required-tag">必須</span></legend>
+            <div class="choice-grid choice-grid--two-col" id="symptom-options">
+              <label class="choice-card is-selected" data-choice-group="symptomStatus">
+                <input type="radio" name="symptomStatus" value="symptomatic" checked>
+                <span class="choice-indicator" aria-hidden="true">✓</span>
+                <span class="choice-content">
+                  <span class="choice-header">
+                    <span class="choice-title">症状がある</span>
+                    <span class="selected-pill">選択中</span>
+                  </span>
+                  <span class="choice-desc">発熱・咳などの症状がある場合</span>
+                </span>
+              </label>
+
+              <label class="choice-card" data-choice-group="symptomStatus">
+                <input type="radio" name="symptomStatus" value="asymptomatic">
+                <span class="choice-indicator" aria-hidden="true"></span>
+                <span class="choice-content">
+                  <span class="choice-header">
+                    <span class="choice-title">症状がない</span>
+                    <span class="selected-pill">選択中</span>
+                  </span>
+                  <span class="choice-desc">無症状で検査陽性となった場合</span>
+                </span>
+              </label>
+            </div>
+          </fieldset>
+        </div>
+
+        <!-- 3. 発症日 / 検体採取日 -->
+        <div class="form-group" id="start-date-group">
+          <label class="field-label" for="start-date">
+            <span id="start-date-label-text">発症日</span>
+            <span class="required-tag">必須</span>
+          </label>
+          <p class="field-help" id="start-date-help"></p>
+          <input
+            type="date"
+            id="start-date"
+            name="startDate"
+            class="date-input"
+            autocomplete="off"
+            aria-describedby="start-date-help error-start-date warning-start-date"
+          >
+          <p class="field-error hidden" id="error-start-date" role="alert"></p>
+          <p class="field-warning hidden" id="warning-start-date" role="status"></p>
+        </div>
+
+        <!-- 4. 回復状況の選択（無症状コロナ時は非表示） -->
+        <div class="form-group" id="recovery-status-group">
+          <fieldset>
+            <legend id="recovery-status-legend">回復状況を選択してください <span class="required-tag">必須</span></legend>
+            <div class="choice-grid" id="recovery-status-options">
+              <label class="choice-card is-selected" data-choice-group="recoveryStatus">
+                <input type="radio" name="recoveryStatus" value="known" checked>
+                <span class="choice-indicator" aria-hidden="true">✓</span>
+                <span class="choice-content">
+                  <span class="choice-header">
+                    <span class="choice-title" id="recovery-known-label">解熱日が分かっている</span>
+                    <span class="selected-pill">選択中</span>
+                  </span>
+                </span>
+              </label>
+
+              <label class="choice-card" data-choice-group="recoveryStatus">
+                <input type="radio" name="recoveryStatus" value="unresolved">
+                <span class="choice-indicator" aria-hidden="true"></span>
+                <span class="choice-content">
+                  <span class="choice-header">
+                    <span class="choice-title" id="recovery-unresolved-label">まだ解熱していない</span>
+                    <span class="selected-pill">選択中</span>
+                  </span>
+                </span>
+              </label>
+            </div>
+          </fieldset>
+        </div>
+
+        <!-- 5. 回復日（解熱日 / 症状軽快日） -->
+        <div class="form-group" id="recovery-date-group">
+          <label class="field-label" for="recovery-date">
+            <span id="recovery-date-label-text">解熱日</span>
+            <span class="required-tag">必須</span>
+          </label>
+          <p class="field-help" id="recovery-date-help"></p>
+          <input
+            type="date"
+            id="recovery-date"
+            name="recoveryDate"
+            class="date-input"
+            autocomplete="off"
+            aria-describedby="recovery-date-help error-recovery-date"
+          >
+          <p class="field-error hidden" id="error-recovery-date" role="alert"></p>
+        </div>
+
+        <!-- 実行・リセットボタン -->
+        <div class="button-group">
+          <button type="submit" class="btn btn-primary" id="calculate-button">
+            登校可能日を確認する
+          </button>
+          <button type="button" class="btn btn-secondary" id="reset-button">
+            入力内容をクリア
+          </button>
+        </div>
+      </form>
+    </section>
+
+    <!-- 結果表示セクション（aria-live="polite" 設定） -->
+    <section
+      id="result-section"
+      class="card result-card hidden"
+      aria-live="polite"
+      aria-labelledby="result-heading"
+      tabindex="-1"
+    >
+      <div id="stale-notice" class="stale-notice hidden" role="status">
+        入力内容が変更されました。「登校可能日を確認する」ボタンを押して再計算してください。
+      </div>
+
+      <h2 class="section-heading" id="result-heading">
+        <span class="step-badge" aria-hidden="true">結果</span>
+        確認結果
+      </h2>
+
+      <!-- 1. 最重要表示（登校可能日 / 未確定表示） -->
+      <div id="result-hero"></div>
+
+      <!-- 2. 出席停止期間 -->
+      <div class="result-block" id="result-period-block">
+        <h3 class="result-block-title">出席停止期間</h3>
+        <div id="result-period-content"></div>
+      </div>
+
+      <!-- 3. 判定理由 -->
+      <div class="result-block" id="result-reason-block">
+        <h3 class="result-block-title">判定理由</h3>
+        <div id="result-reason-content"></div>
+      </div>
+
+      <!-- 4. 日付経過（縦型タイムライン） -->
+      <div class="result-block" id="result-timeline-block">
+        <h3 class="result-block-title">日付ごとの経過</h3>
+        <ol class="timeline" id="result-timeline-list"></ol>
+      </div>
+
+      <!-- 5. 注意事項・学校からのお知らせ -->
+      <div class="result-block" id="result-notices-block">
+        <h3 class="result-block-title">注意事項</h3>
+        <div id="result-notices-content"></div>
+      </div>
+
+      <div class="result-actions no-print">
+        <button type="button" class="btn btn-secondary" id="print-button">
+          この結果を印刷・PDF保存する
+        </button>
+      </div>
+    </section>
+
+    <!-- 6. よくある質問（アコーディオン） -->
+    <section class="card" aria-labelledby="faq-heading">
+      <h2 class="section-heading" id="faq-heading">よくある質問</h2>
+      <div id="faq-container">
+        <!-- FAQ_ITEMSから自動生成 -->
+      </div>
+    </section>
+
+    <!-- 7. 公式情報・根拠資料 -->
+    <section class="card" aria-labelledby="official-links-heading">
+      <h2 class="section-heading" id="official-links-heading">公式情報・根拠資料</h2>
+      <p style="margin: 0; font-size: 0.95rem; color: var(--text-secondary);">
+        基準の詳細や最新の情報は、文部科学省およびe-Gov法令検索の資料を確認してください。
+      </p>
+      <ul class="official-links-list" id="official-links-list">
+        <!-- APP_CONFIG.officialLinksから自動生成 -->
+      </ul>
+    </section>
+
+    <!-- 8. 免責事項と個人情報 -->
+    <section class="card" aria-labelledby="disclaimer-heading">
+      <h2 class="section-heading" id="disclaimer-heading">免責事項と個人情報</h2>
+      <div class="disclaimer-text" id="disclaimer-content">
+        <!-- APP_CONFIG.disclaimerParagraphsから自動生成 -->
+      </div>
+    </section>
+
+    <!-- 9. 基準バージョン・変更履歴 -->
+    <section class="card" aria-labelledby="version-heading">
+      <h2 class="section-heading" id="version-heading">基準バージョン・変更履歴</h2>
+      <p id="footer-version-info" style="margin: 0 0 12px; font-size: 0.92rem; color: var(--text-secondary);"></p>
+      <details class="accordion-item">
+        <summary class="accordion-summary">変更履歴を表示</summary>
+        <div class="accordion-body">
+          <ul class="changelog-list" id="changelog-list">
+            <!-- CHANGE_LOGから自動生成 -->
+          </ul>
+        </div>
+      </details>
+    </section>
+  </main>
+
+  <script>
+    "use strict";
+
+    /* ==========================================================================
+       設定データ（法令・通知・校内運用の変更時は原則ここを更新する）
+       ========================================================================== */
+    const APP_CONFIG = {
+      appName: "出席停止期間確認ツール",
+      appSubtitle: "発症日と回復日から、最短の登校可能日を確認できます。",
+      policyVersion: "2026.1",
+      policyUpdatedAt: "2026-03-01",
+      dateLocale: "ja-JP",
+
+      validation: {
+        oldDateWarningDays: 60,
+        allowFutureDateInTestMode: false
+      },
+
+      schoolPolicy: {
+        schoolName: "",
+        contactText: "不明な点は、学校の担当窓口に確認してください。",
+        covidAttendanceStopMaximumDays: 10,
+        maximumDaysIsLocalRule: true
+      },
+
+      commonNoticeParagraphs: [
+        "この結果は、入力された日付と現在の設定基準を基にした参考計算です。",
+        "症状が残っている場合、医師から別の指示を受けている場合、または学校から個別の指示がある場合は、その指示を優先してください。"
+      ],
+
+      disclaimerParagraphs: [
+        "本ツールは、入力された日付と設定された基準から、最短の登校可能日を計算する参考ツールです。",
+        "医師による診断、登校許可または学校による出席停止の決定を代替するものではありません。",
+        "症状が残っている場合、医師から別の指示を受けている場合、または学校から個別の指示がある場合は、その指示を優先してください。",
+        "入力した日付は端末内でのみ計算に使用し、外部には送信しません。"
+      ],
+
+      diseases: {
+        influenza: {
+          id: "influenza",
+          name: "インフルエンザ",
+          cardDescription: "発症日と解熱日から確認します",
+
+          startDateLabel: "発症日",
+          recoveryDateLabel: "解熱日",
+          recoveryKnownText: "解熱日が分かっている",
+          recoveryUnresolvedText: "まだ解熱していない",
+          recoveryShortLabel: "解熱",
+          recoveryHelpText: "熱が下がった日を入力してください。判断に迷う場合は医師または学校へ確認してください。",
+
+          onsetElapsedDays: 5,
+          recoveryElapsedDays: 2,
+
+          onsetReturnOffset: 6,
+          recoveryReturnOffset: 3,
+
+          dayZeroText: "発症日とは、発熱などの症状が現れた日です。受診日や検査日と同じとは限りません。発症した日を0日目として数えます。",
+
+          resultReasonText:
+            "発症後5日を経過し、かつ、解熱後2日を経過する必要があります。",
+
+          unresolvedRecoveryText:
+            "解熱日が確定していないため、現時点では登校可能日を確定できません。解熱日が確定した後、もう一度確認してください。",
+
+          postReturnNotice: "",
+
+          sourceTitle: "学校保健安全法施行規則",
+          sourceUrl:
+            "https://elaws.e-gov.go.jp/document?lawid=333M50000080018"
+        },
+
+        covid19: {
+          id: "covid19",
+          name: "新型コロナウイルス感染症",
+          cardDescription: "症状あり・無症状のどちらにも対応します",
+
+          startDateLabel: "発症日",
+          recoveryDateLabel: "症状軽快日",
+          recoveryKnownText: "症状軽快日が分かっている",
+          recoveryUnresolvedText: "まだ症状が軽快していない",
+          recoveryShortLabel: "症状軽快",
+          recoveryHelpText: "解熱剤を使用せずに解熱し、呼吸器症状などが改善傾向にある日を入力してください。",
+
+          onsetElapsedDays: 5,
+          recoveryElapsedDays: 1,
+
+          onsetReturnOffset: 6,
+          recoveryReturnOffset: 2,
+
+          dayZeroText: "発症日とは、発熱などの症状が現れた日です。受診日や検査日と同じとは限りません。発症した日を0日目として数えます。",
+
+          resultReasonText:
+            "発症後5日を経過し、かつ、症状軽快後1日を経過する必要があります。",
+
+          unresolvedRecoveryText:
+            "症状軽快日が確定していないため、現時点では登校可能日を確定できません。症状軽快日が確定した後、もう一度確認してください。",
+
+          postReturnNotice:
+            "発症後10日を経過するまでは、マスクの着用や、重症化リスクの高い方との接触を控えるなど、周囲への配慮を検討してください。",
+
+          asymptomatic: {
+            enabled: true,
+            startDateLabel: "検体採取日",
+            elapsedDays: 5,
+            returnOffset: 6,
+            dayZeroText: "無症状の場合は、陽性となった検査の検体を採取した日を0日目として数えます。",
+            resultReasonText: "検体採取後5日を経過する必要があります。",
+            notice:
+              "療養中に症状が現れた場合は、症状が現れた日を発症日として再計算してください。"
+          },
+
+          sourceTitle:
+            "学校における新型コロナウイルス感染症に関する衛生管理マニュアル",
+          sourceUrl:
+            "https://www.mext.go.jp/content/20230427-mxt_kouhou01-000004520_1.pdf"
+        }
+      },
+
+      officialLinks: [
+        {
+          organization: "文部科学省",
+          label:
+            "学校における新型コロナウイルス感染症に関する衛生管理マニュアル",
+          url:
+            "https://www.mext.go.jp/content/20230427-mxt_kouhou01-000004520_1.pdf"
+        },
+        {
+          organization: "文部科学省",
+          label:
+            "学校で児童生徒等や教職員の新型コロナウイルス感染が確認された場合の対応ガイドライン",
+          url:
+            "https://www.mext.go.jp/content/20230427-mxt_kouhou01-000029522_1.pdf"
+        },
+        {
+          organization: "e-Gov法令検索",
+          label: "学校保健安全法施行規則",
+          url:
+            "https://elaws.e-gov.go.jp/document?lawid=333M50000080018"
+        }
+      ]
+    };
+
+    const CHANGE_LOG = [
+      {
+        version: "2026.1",
+        date: "2026-03-01",
+        summary: "初版公開"
+      }
+    ];
+
+    const FAQ_ITEMS = [
+      {
+        question: "Q1. 発症日は0日目ですか",
+        answers: [
+          "はい。発熱などの症状が現れた日を0日目として数えます。"
+        ]
+      },
+      {
+        question: "Q2. 受診日が発症日ですか",
+        answers: [
+          "必ずしも同じではありません。",
+          "受診日ではなく、症状が現れた日を発症日として入力してください。",
+          "医師から発症日について指示がある場合は、その指示に従ってください。"
+        ]
+      },
+      {
+        question: "Q3. 解熱日とはいつですか",
+        answers: [
+          "熱が下がった日を入力してください。",
+          "解熱剤を使用している場合や判断に迷う場合は、医師または学校へ確認してください。"
+        ]
+      },
+      {
+        question: "Q4. 症状軽快とはどのような状態ですか",
+        answers: [
+          "解熱剤を使用せずに解熱し、呼吸器症状などが改善傾向にある状態を指します。",
+          "判断に迷う場合は、医師または学校へ確認してください。"
+        ]
+      },
+      {
+        question: "Q5. まだ熱や症状が残っています",
+        answers: [
+          "登校可能日は確定できません。",
+          "解熱または症状軽快後に、改めて計算してください。",
+          "症状が長引く場合は、医療機関へ相談してください。"
+        ]
+      },
+      {
+        question: "Q6. 計算結果の日に必ず登校できますか",
+        answers: [
+          "本アプリが示す日付は、入力内容に基づく最短の日付です。",
+          "医師または学校から個別の指示がある場合や、症状が残っている場合は、その指示や健康状態を優先してください。"
+        ]
+      },
+      {
+        question: "Q7. 土曜日、日曜日、祝日も日数に含みますか",
+        answers: [
+          "はい。出席停止期間の日数は、土曜日、日曜日、祝日を含めて暦日で数えます。",
+          "計算結果が休業日に当たる場合は、次の授業日に登校することになります。"
+        ]
+      }
+    ];
+
+    /* ==========================================================================
+       セキュリティ・ユーティリティ関数
+       ========================================================================== */
+
+    /**
+     * 安全な外部URL（httpsプロトコルのみ）であることを検証する
+     * @param {string} urlString
+     * @returns {string|null}
+     */
+    function sanitizeExternalUrl(urlString) {
+      try {
+        const parsed = new URL(urlString);
+        if (parsed.protocol === "https:") {
+          return parsed.href;
+        }
+        return null;
+      } catch (e) {
+        return null;
+      }
+    }
+
+    /**
+     * 要素の子ノードを安全に全消去する
+     * @param {HTMLElement} element
+     */
+    function clearElement(element) {
+      while (element.firstChild) {
+        element.removeChild(element.firstChild);
+      }
+    }
+
+    /**
+     * テキスト付き要素を安全に生成する（XSS防止のためtextContentを使用）
+     * @param {string} tagName
+     * @param {string} [text]
+     * @param {string} [className]
+     * @returns {HTMLElement}
+     */
+    function createEl(tagName, text, className) {
+      const el = document.createElement(tagName);
+      if (className) {
+        el.className = className;
+      }
+      if (typeof text === "string") {
+        el.textContent = text;
+      }
+      return el;
+    }
+
+    /* ==========================================================================
+       日付処理関数（タイムゾーンずれ防止のため正午固定のローカル日付を使用）
+       ========================================================================== */
+
+    /**
+     * YYYY-MM-DD 形式の文字列を厳密に検証し、ローカル日付（正午）へ変換する
+     * @param {string} value
+     * @returns {Date|null}
+     */
+    function parseLocalDate(value) {
+      if (typeof value !== "string") {
+        return null;
+      }
+      const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
+      if (!match) {
+        return null;
+      }
+      const year = Number(match[1]);
+      const month = Number(match[2]);
+      const day = Number(match[3]);
+
+      const date = new Date(year, month - 1, day, 12, 0, 0, 0);
+      // 存在しない日付（例：非うるう年の2月29日）による繰り上がりを検出
+      if (
+        date.getFullYear() !== year ||
+        date.getMonth() !== month - 1 ||
+        date.getDate() !== day
+      ) {
+        return null;
+      }
+      return date;
+    }
+
+    /**
+     * 本日の日付を正午固定のローカルDateとして取得する
+     * @returns {Date}
+     */
+    function getTodayLocalDate() {
+      const now = new Date();
+      return new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12, 0, 0, 0);
+    }
+
+    /**
+     * 日付に指定日数を加算した新しいDateを返す
+     * @param {Date} date
+     * @param {number} days
+     * @returns {Date}
+     */
+    function addDays(date, days) {
+      const result = new Date(date.getTime());
+      result.setDate(result.getDate() + days);
+      return result;
+    }
+
+    /**
+     * 2つの正午固定日付の暦日差（dateB - dateA）を返す
+     * @param {Date} dateA
+     * @param {Date} dateB
+     * @returns {number}
+     */
+    function diffDays(dateA, dateB) {
+      const msPerDay = 24 * 60 * 60 * 1000;
+      return Math.round((dateB.getTime() - dateA.getTime()) / msPerDay);
+    }
+
+    /**
+     * 日付を「2026年12月2日（水）」形式でフォーマットする
+     * @param {Date} date
+     * @param {boolean} [includeYear=true]
+     * @returns {string}
+     */
+    function formatJapaneseDate(date, includeYear = true) {
+      const weekdays = ["日", "月", "火", "水", "木", "金", "土"];
+      const year = date.getFullYear();
+      const month = date.getMonth() + 1;
+      const day = date.getDate();
+      const weekday = weekdays[date.getDay()];
+
+      if (includeYear) {
+        return `${year}年${month}月${day}日（${weekday}）`;
+      }
+      return `${month}月${day}日（${weekday}）`;
+    }
+
+    /**
+     * 日付を「2026年3月1日」形式（曜日なし）でフォーマットする
+     * @param {string} isoDateStr
+     * @returns {string}
+     */
+    function formatJapaneseDateNoWeekday(isoDateStr) {
+      const parsed = parseLocalDate(isoDateStr);
+      if (!parsed) {
+        return isoDateStr;
+      }
+      return `${parsed.getFullYear()}年${parsed.getMonth() + 1}月${parsed.getDate()}日`;
+    }
+
+    /* ==========================================================================
+       入力検証ロジック
+       ========================================================================== */
+
+    /**
+     * フォーム入力を検証し、エラーおよび警告情報を返す
+     * @param {Object} formState
+     * @returns {{ isValid: boolean, errors: Array<{fieldId: string, errorId: string, message: string}>, warnings: Array<string>, parsedDates: { startDate: Date|null, recoveryDate: Date|null } }}
+     */
+    function validateInputs(formState) {
+      const errors = [];
+      const warnings = [];
+      const today = getTodayLocalDate();
+      const diseaseConfig = APP_CONFIG.diseases[formState.diseaseId];
+
+      if (!diseaseConfig) {
+        errors.push({
+          fieldId: "disease-options",
+          errorId: "error-disease",
+          message: "感染症の種類を選択してください。"
+        });
+        return { isValid: false, errors, warnings, parsedDates: { startDate: null, recoveryDate: null } };
+      }
+
+      const isAsymptomaticCovid =
+        formState.diseaseId === "covid19" &&
+        diseaseConfig.asymptomatic &&
+        diseaseConfig.asymptomatic.enabled &&
+        formState.symptomStatus === "asymptomatic";
+
+      const startLabel = isAsymptomaticCovid
+        ? diseaseConfig.asymptomatic.startDateLabel
+        : diseaseConfig.startDateLabel;
+
+      // 開始日（発症日または検体採取日）の検証
+      let parsedStartDate = null;
+      if (!formState.startDateRaw) {
+        errors.push({
+          fieldId: "start-date",
+          errorId: "error-start-date",
+          message: `${startLabel}を入力してください。`
+        });
+      } else {
+        parsedStartDate = parseLocalDate(formState.startDateRaw);
+        if (!parsedStartDate) {
+          errors.push({
+            fieldId: "start-date",
+            errorId: "error-start-date",
+            message: `${startLabel}には正しい日付を入力してください。`
+          });
+        } else {
+          if (!APP_CONFIG.validation.allowFutureDateInTestMode && diffDays(today, parsedStartDate) > 0) {
+            errors.push({
+              fieldId: "start-date",
+              errorId: "error-start-date",
+              message: "未来の日付は入力できません。"
+            });
+          } else {
+            const daysAgo = diffDays(parsedStartDate, today);
+            if (daysAgo >= APP_CONFIG.validation.oldDateWarningDays) {
+              warnings.push(
+                `入力日が${APP_CONFIG.validation.oldDateWarningDays}日以上前です。日付に誤りがないか確認してください。`
+              );
+            }
+          }
+        }
+      }
+
+      // 回復日（解熱日または症状軽快日）の検証（無症状コロナ・未回復時はスキップ）
+      let parsedRecoveryDate = null;
+      const needsRecoveryDate = !isAsymptomaticCovid && formState.recoveryStatus === "known";
+
+      if (needsRecoveryDate) {
+        const recoveryLabel = diseaseConfig.recoveryDateLabel;
+        if (!formState.recoveryDateRaw) {
+          errors.push({
+            fieldId: "recovery-date",
+            errorId: "error-recovery-date",
+            message: `${recoveryLabel}を入力してください。`
+          });
+        } else {
+          parsedRecoveryDate = parseLocalDate(formState.recoveryDateRaw);
+          if (!parsedRecoveryDate) {
+            errors.push({
+              fieldId: "recovery-date",
+              errorId: "error-recovery-date",
+              message: `${recoveryLabel}には正しい日付を入力してください。`
+            });
+          } else {
+            if (!APP_CONFIG.validation.allowFutureDateInTestMode && diffDays(today, parsedRecoveryDate) > 0) {
+              errors.push({
+                fieldId: "recovery-date",
+                errorId: "error-recovery-date",
+                message: "未来の日付は入力できません。"
+              });
+            } else if (parsedStartDate && diffDays(parsedStartDate, parsedRecoveryDate) < 0) {
+              errors.push({
+                fieldId: "recovery-date",
+                errorId: "error-recovery-date",
+                message: `${recoveryLabel}には、${startLabel}以降の日付を入力してください。`
+              });
+            }
+          }
+        }
+      }
+
+      return {
+        isValid: errors.length === 0,
+        errors,
+        warnings,
+        parsedDates: {
+          startDate: parsedStartDate,
+          recoveryDate: parsedRecoveryDate
+        }
+      };
+    }
+
+    /* ==========================================================================
+       日付計算ロジック（表示処理と完全分離）
+       ========================================================================== */
+
+    /**
+     * 出席停止期間の終了日（登校可能日の前日）を計算する
+     * @param {Date} returnDate
+     * @returns {Date}
+     */
+    function calculateSuspensionPeriod(returnDate) {
+      return addDays(returnDate, -1);
+    }
+
+    /**
+     * インフルエンザの登校可能日を計算する
+     * @param {{ startDate: Date, recoveryDate: Date|null, isRecoveryResolved: boolean }} input
+     * @param {Object} config
+     */
+    function calculateInfluenzaReturnDate(input, config) {
+      const onsetCandidate = addDays(input.startDate, config.onsetReturnOffset);
+
+      if (!input.isRecoveryResolved || !input.recoveryDate) {
+        return {
+          diseaseId: config.id,
+          diseaseName: config.name,
+          isAsymptomatic: false,
+          isConfirmed: false,
+          startDate: input.startDate,
+          recoveryDate: null,
+          onsetCandidate,
+          recoveryCandidate: null,
+          returnDate: null,
+          suspensionEndDate: null,
+          decidingFactor: "unresolved"
+        };
+      }
+
+      const recoveryCandidate = addDays(input.recoveryDate, config.recoveryReturnOffset);
+      let returnDate;
+      let decidingFactor;
+
+      if (onsetCandidate.getTime() > recoveryCandidate.getTime()) {
+        returnDate = onsetCandidate;
+        decidingFactor = "onset";
+      } else if (recoveryCandidate.getTime() > onsetCandidate.getTime()) {
+        returnDate = recoveryCandidate;
+        decidingFactor = "recovery";
+      } else {
+        returnDate = onsetCandidate;
+        decidingFactor = "both";
+      }
+
+      return {
+        diseaseId: config.id,
+        diseaseName: config.name,
+        isAsymptomatic: false,
+        isConfirmed: true,
+        startDate: input.startDate,
+        recoveryDate: input.recoveryDate,
+        onsetCandidate,
+        recoveryCandidate,
+        returnDate,
+        suspensionEndDate: calculateSuspensionPeriod(returnDate),
+        decidingFactor
+      };
+    }
+
+    /**
+     * 新型コロナウイルス感染症（症状あり・無症状）の登校可能日を計算する
+     * @param {{ startDate: Date, recoveryDate: Date|null, isRecoveryResolved: boolean, isAsymptomatic: boolean }} input
+     * @param {Object} config
+     */
+    function calculateCovidReturnDate(input, config) {
+      if (input.isAsymptomatic && config.asymptomatic && config.asymptomatic.enabled) {
+        const returnDate = addDays(input.startDate, config.asymptomatic.returnOffset);
+        return {
+          diseaseId: config.id,
+          diseaseName: config.name,
+          isAsymptomatic: true,
+          isConfirmed: true,
+          startDate: input.startDate,
+          recoveryDate: null,
+          onsetCandidate: returnDate,
+          recoveryCandidate: null,
+          returnDate,
+          suspensionEndDate: calculateSuspensionPeriod(returnDate),
+          decidingFactor: "asymptomatic"
+        };
+      }
+
+      const onsetCandidate = addDays(input.startDate, config.onsetReturnOffset);
+
+      if (!input.isRecoveryResolved || !input.recoveryDate) {
+        return {
+          diseaseId: config.id,
+          diseaseName: config.name,
+          isAsymptomatic: false,
+          isConfirmed: false,
+          startDate: input.startDate,
+          recoveryDate: null,
+          onsetCandidate,
+          recoveryCandidate: null,
+          returnDate: null,
+          suspensionEndDate: null,
+          decidingFactor: "unresolved"
+        };
+      }
+
+      const recoveryCandidate = addDays(input.recoveryDate, config.recoveryReturnOffset);
+      let returnDate;
+      let decidingFactor;
+
+      if (onsetCandidate.getTime() > recoveryCandidate.getTime()) {
+        returnDate = onsetCandidate;
+        decidingFactor = "onset";
+      } else if (recoveryCandidate.getTime() > onsetCandidate.getTime()) {
+        returnDate = recoveryCandidate;
+        decidingFactor = "recovery";
+      } else {
+        returnDate = onsetCandidate;
+        decidingFactor = "both";
+      }
+
+      return {
+        diseaseId: config.id,
+        diseaseName: config.name,
+        isAsymptomatic: false,
+        isConfirmed: true,
+        startDate: input.startDate,
+        recoveryDate: input.recoveryDate,
+        onsetCandidate,
+        recoveryCandidate,
+        returnDate,
+        suspensionEndDate: calculateSuspensionPeriod(returnDate),
+        decidingFactor
+      };
+    }
+
+    /**
+     * 0日目から登校可能日（または参考候補日）までの日付経過データを生成する
+     * @param {Object} result
+     * @param {Object} diseaseConfig
+     * @returns {Array<{date: Date, dayNumber: number, icon: string, label: string, subLabel: string, type: string}>}
+     */
+    function buildTimeline(result, diseaseConfig) {
+      const items = [];
+      const targetEndDate = result.isConfirmed ? result.returnDate : result.onsetCandidate;
+      const totalDays = diffDays(result.startDate, targetEndDate);
+      const startLabel = result.isAsymptomatic
+        ? diseaseConfig.asymptomatic.startDateLabel
+        : diseaseConfig.startDateLabel;
+      const recoveryShort = diseaseConfig.recoveryShortLabel;
+
+      for (let i = 0; i <= totalDays; i++) {
+        const currentDate = addDays(result.startDate, i);
+        const isStartDay = i === 0;
+        const isTargetEndDay = i === totalDays;
+        const isLastSuspensionDay = i === totalDays - 1;
+        const isRecoveryDay =
+          result.recoveryDate !== null && diffDays(result.recoveryDate, currentDate) === 0;
+        const daysAfterRecovery =
+          result.recoveryDate !== null ? diffDays(result.recoveryDate, currentDate) : null;
+
+        let icon = "×";
+        let label = "出席停止";
+        let subLabel = "";
+        let type = "suspended";
+
+        if (isTargetEndDay) {
+          if (result.isConfirmed) {
+            icon = "✓";
+            label = "最短の登校可能日";
+            type = "return";
+          } else {
+            icon = "△";
+            label = "発症日基準の最短候補日（未確定）";
+            subLabel = `${diseaseConfig.recoveryDateLabel}が確定するまで登校可能日は確定しません`;
+            type = "reference";
+          }
+        } else if (isStartDay && isRecoveryDay) {
+          icon = "●";
+          label = `${startLabel} ／ ◇ ${recoveryShort}`;
+          subLabel = "出席停止期間開始";
+          type = "onset";
+        } else if (isStartDay) {
+          icon = "●";
+          label = startLabel;
+          subLabel = "出席停止期間開始";
+          type = "onset";
+        } else if (isRecoveryDay) {
+          icon = "◇";
+          label = recoveryShort;
+          subLabel = isLastSuspensionDay ? "出席停止最終日" : "出席停止";
+          type = "recovery";
+        } else {
+          icon = "×";
+          if (isLastSuspensionDay && result.isConfirmed) {
+            label = "出席停止最終日";
+          } else {
+            label = "出席停止";
+          }
+          if (
+            daysAfterRecovery !== null &&
+            daysAfterRecovery > 0 &&
+            daysAfterRecovery <= diseaseConfig.recoveryElapsedDays
+          ) {
+            subLabel = `${recoveryShort}後${daysAfterRecovery}日目`;
+          }
+          type = "suspended";
+        }
+
+        items.push({
+          date: currentDate,
+          dayNumber: i,
+          icon,
+          label,
+          subLabel,
+          type
+        });
+      }
+
+      return items;
+    }
+
+    /* ==========================================================================
+       DOM参照・状態管理
+       ========================================================================== */
+    const DOM = {
+      appTitle: document.getElementById("app-title"),
+      appSubtitle: document.getElementById("app-subtitle"),
+      headerVersion: document.getElementById("header-version"),
+      headerUpdated: document.getElementById("header-updated"),
+      footerVersionInfo: document.getElementById("footer-version-info"),
+
+      form: document.getElementById("calculator-form"),
+      formErrorSummary: document.getElementById("form-error-summary"),
+      diseaseOptions: document.getElementById("disease-options"),
+      errorDisease: document.getElementById("error-disease"),
+
+      symptomStatusGroup: document.getElementById("symptom-status-group"),
+      symptomOptions: document.getElementById("symptom-options"),
+
+      startDateLabelText: document.getElementById("start-date-label-text"),
+      startDateHelp: document.getElementById("start-date-help"),
+      startDateInput: document.getElementById("start-date"),
+      errorStartDate: document.getElementById("error-start-date"),
+      warningStartDate: document.getElementById("warning-start-date"),
+
+      recoveryStatusGroup: document.getElementById("recovery-status-group"),
+      recoveryStatusLegend: document.getElementById("recovery-status-legend"),
+      recoveryStatusOptions: document.getElementById("recovery-status-options"),
+      recoveryKnownLabel: document.getElementById("recovery-known-label"),
+      recoveryUnresolvedLabel: document.getElementById("recovery-unresolved-label"),
+
+      recoveryDateGroup: document.getElementById("recovery-date-group"),
+      recoveryDateLabelText: document.getElementById("recovery-date-label-text"),
+      recoveryDateHelp: document.getElementById("recovery-date-help"),
+      recoveryDateInput: document.getElementById("recovery-date"),
+      errorRecoveryDate: document.getElementById("error-recovery-date"),
+
+      resetButton: document.getElementById("reset-button"),
+      printButton: document.getElementById("print-button"),
+
+      resultSection: document.getElementById("result-section"),
+      staleNotice: document.getElementById("stale-notice"),
+      resultHero: document.getElementById("result-hero"),
+      resultPeriodBlock: document.getElementById("result-period-block"),
+      resultPeriodContent: document.getElementById("result-period-content"),
+      resultReasonContent: document.getElementById("result-reason-content"),
+      resultTimelineList: document.getElementById("result-timeline-list"),
+      resultNoticesContent: document.getElementById("result-notices-content"),
+
+      faqContainer: document.getElementById("faq-container"),
+      officialLinksList: document.getElementById("official-links-list"),
+      disclaimerContent: document.getElementById("disclaimer-content"),
+      changelogList: document.getElementById("changelog-list")
+    };
+
+    let currentDiseaseId = "influenza";
+    let hasRenderedResult = false;
+
+    /* ==========================================================================
+       画面描画関数
+       ========================================================================== */
+
+    /**
+     * ヘッダー・免責事項・FAQ・公式リンク・変更履歴を初期描画する
+     */
+    function initializeStaticSections() {
+      document.title = APP_CONFIG.appName;
+      DOM.appTitle.textContent = APP_CONFIG.appName;
+      DOM.appSubtitle.textContent = APP_CONFIG.appSubtitle;
+
+      const updatedFormatted = formatJapaneseDateNoWeekday(APP_CONFIG.policyUpdatedAt);
+      DOM.headerVersion.textContent = `基準バージョン：${APP_CONFIG.policyVersion}`;
+      DOM.headerUpdated.textContent = `基準更新日：${updatedFormatted}`;
+      DOM.footerVersionInfo.textContent =
+        `基準バージョン：${APP_CONFIG.policyVersion} ／ 基準更新日：${updatedFormatted}`;
+
+      renderDiseaseOptions();
+      renderFaq(FAQ_ITEMS);
+      renderOfficialLinks(APP_CONFIG.officialLinks);
+      renderDisclaimer(APP_CONFIG.disclaimerParagraphs);
+      renderChangeLog(CHANGE_LOG);
+      updateFormVisibilityAndLabels();
+    }
+
+    /**
+     * 感染症選択カードをAPP_CONFIGから生成する
+     */
+    function renderDiseaseOptions() {
+      clearElement(DOM.diseaseOptions);
+      const diseaseList = Object.values(APP_CONFIG.diseases);
+
+      diseaseList.forEach((disease, index) => {
+        const isChecked = index === 0;
+        const label = createEl("label", "", "choice-card" + (isChecked ? " is-selected" : ""));
+        label.dataset.choiceGroup = "disease";
+
+        const input = document.createElement("input");
+        input.type = "radio";
+        input.name = "disease";
+        input.value = disease.id;
+        input.checked = isChecked;
+
+        const indicator = createEl("span", isChecked ? "✓" : "", "choice-indicator");
+        indicator.setAttribute("aria-hidden", "true");
+
+        const content = createEl("span", "", "choice-content");
+        const header = createEl("span", "", "choice-header");
+        const title = createEl("span", disease.name, "choice-title");
+        const pill = createEl("span", "選択中", "selected-pill");
+
+        header.appendChild(title);
+        header.appendChild(pill);
+        content.appendChild(header);
+
+        if (disease.cardDescription) {
+          const desc = createEl("span", disease.cardDescription, "choice-desc");
+          content.appendChild(desc);
+        }
+
+        label.appendChild(input);
+        label.appendChild(indicator);
+        label.appendChild(content);
+        DOM.diseaseOptions.appendChild(label);
+      });
+    }
+
+    /**
+     * 選択カードの視覚状態（枠線・チェックアイコン・「選択中」バッジ）を同期する
+     * @param {string} radioName
+     */
+    function syncChoiceCards(radioName) {
+      const radios = DOM.form.querySelectorAll(`input[type="radio"][name="${radioName}"]`);
+      radios.forEach((radio) => {
+        const card = radio.closest(".choice-card");
+        if (!card) return;
+        const indicator = card.querySelector(".choice-indicator");
+        if (radio.checked) {
+          card.classList.add("is-selected");
+          if (indicator) indicator.textContent = "✓";
+        } else {
+          card.classList.remove("is-selected");
+          if (indicator) indicator.textContent = "";
+        }
+      });
+    }
+
+    /**
+     * 現在のフォーム状態を取得する
+     */
+    function getFormState() {
+      const diseaseRadio = DOM.form.querySelector('input[name="disease"]:checked');
+      const symptomRadio = DOM.form.querySelector('input[name="symptomStatus"]:checked');
+      const recoveryRadio = DOM.form.querySelector('input[name="recoveryStatus"]:checked');
+
+      return {
+        diseaseId: diseaseRadio ? diseaseRadio.value : "",
+        symptomStatus: symptomRadio ? symptomRadio.value : "symptomatic",
+        recoveryStatus: recoveryRadio ? recoveryRadio.value : "known",
+        startDateRaw: DOM.startDateInput.value,
+        recoveryDateRaw: DOM.recoveryDateInput.value
+      };
+    }
+
+    /**
+     * 選択中の感染症・症状有無・回復状況に応じてラベルと表示項目を切り替える
+     */
+    function updateFormVisibilityAndLabels() {
+      const state = getFormState();
+      const diseaseConfig = APP_CONFIG.diseases[state.diseaseId];
+      if (!diseaseConfig) return;
+
+      const isCovid = state.diseaseId === "covid19";
+      const hasAsymptomatic = isCovid && diseaseConfig.asymptomatic && diseaseConfig.asymptomatic.enabled;
+      const isAsymptomatic = hasAsymptomatic && state.symptomStatus === "asymptomatic";
+
+      // 症状有無の表示切替
+      DOM.symptomStatusGroup.classList.toggle("hidden", !hasAsymptomatic);
+
+      // 開始日（発症日 / 検体採取日）のラベル・補足
+      if (isAsymptomatic) {
+        DOM.startDateLabelText.textContent = diseaseConfig.asymptomatic.startDateLabel;
+        DOM.startDateHelp.textContent = diseaseConfig.asymptomatic.dayZeroText;
+      } else {
+        DOM.startDateLabelText.textContent = diseaseConfig.startDateLabel;
+        DOM.startDateHelp.textContent = diseaseConfig.dayZeroText;
+      }
+
+      // 回復状況・回復日の表示切替
+      if (isAsymptomatic) {
+        DOM.recoveryStatusGroup.classList.add("hidden");
+        DOM.recoveryDateGroup.classList.add("hidden");
+        DOM.recoveryDateInput.disabled = true;
+      } else {
+        DOM.recoveryStatusGroup.classList.remove("hidden");
+        DOM.recoveryKnownLabel.textContent = diseaseConfig.recoveryKnownText;
+        DOM.recoveryUnresolvedLabel.textContent = diseaseConfig.recoveryUnresolvedText;
+        DOM.recoveryDateLabelText.textContent = diseaseConfig.recoveryDateLabel;
+        DOM.recoveryDateHelp.textContent = diseaseConfig.recoveryHelpText;
+
+        const isRecoveryKnown = state.recoveryStatus === "known";
+        DOM.recoveryDateGroup.classList.toggle("hidden", !isRecoveryKnown);
+        DOM.recoveryDateInput.disabled = !isRecoveryKnown;
+      }
+
+      syncChoiceCards("disease");
+      syncChoiceCards("symptomStatus");
+      syncChoiceCards("recoveryStatus");
+    }
+
+    /**
+     * フォームのエラー表示と警告表示をクリアする
+     */
+    function clearValidationMessages() {
+      DOM.formErrorSummary.classList.add("hidden");
+      DOM.formErrorSummary.textContent = "";
+
+      [DOM.errorDisease, DOM.errorStartDate, DOM.errorRecoveryDate].forEach((el) => {
+        el.classList.add("hidden");
+        el.textContent = "";
+      });
+
+      DOM.warningStartDate.classList.add("hidden");
+      DOM.warningStartDate.textContent = "";
+
+      DOM.startDateInput.removeAttribute("aria-invalid");
+      DOM.recoveryDateInput.removeAttribute("aria-invalid");
+    }
+
+    /**
+     * 検証エラーを各項目に表示し、最初のエラー項目へフォーカスを移動する
+     * @param {Array<{fieldId: string, errorId: string, message: string}>} errors
+     */
+    function renderErrorsAndFocus(errors) {
+      if (errors.length === 0) return;
+
+      DOM.formErrorSummary.textContent =
+        `入力内容に${errors.length}件の確認事項があります。該当項目を確認してください。`;
+      DOM.formErrorSummary.classList.remove("hidden");
+
+      errors.forEach((err) => {
+        const errorEl = document.getElementById(err.errorId);
+        const fieldEl = document.getElementById(err.fieldId);
+        if (errorEl) {
+          errorEl.textContent = `⚠ ${err.message}`;
+          errorEl.classList.remove("hidden");
+        }
+        if (fieldEl && fieldEl.tagName === "INPUT") {
+          fieldEl.setAttribute("aria-invalid", "true");
+        }
+      });
+
+      focusFirstError(errors);
+    }
+
+    /**
+     * 最初のエラー項目へフォーカスを移動する
+     * @param {Array<{fieldId: string}>} errors
+     */
+    function focusFirstError(errors) {
+      if (!errors || errors.length === 0) return;
+      const firstField = document.getElementById(errors[0].fieldId);
+      if (firstField && typeof firstField.focus === "function") {
+        firstField.focus();
+      }
+    }
+
+    /**
+     * 計算結果カードを描画する
+     * @param {Object} result
+     * @param {Object} diseaseConfig
+     * @param {Array<string>} warnings
+     */
+    function renderResult(result, diseaseConfig, warnings) {
+      DOM.staleNotice.classList.add("hidden");
+      DOM.resultSection.classList.remove("is-stale");
+
+      // 1. 最重要表示（登校可能日 / 未確定表示）
+      clearElement(DOM.resultHero);
+      if (result.isConfirmed) {
+        const hero = createEl("div", "", "hero-result");
+        const label = createEl("p", "入力内容に基づく最短の登校可能日", "hero-label");
+        const bigDate = createEl("p", formatJapaneseDate(result.returnDate, true), "hero-date");
+        const sentence = createEl(
+          "p",
+          `入力内容に基づく最短の登校可能日は、${formatJapaneseDate(result.returnDate, false)}です。`,
+          "hero-sentence"
+        );
+        hero.appendChild(label);
+        hero.appendChild(bigDate);
+        hero.appendChild(sentence);
+        DOM.resultHero.appendChild(hero);
+      } else {
+        const hero = createEl("div", "", "hero-result hero-result--pending");
+        const label = createEl("p", "⚠ 登校可能日はまだ確定できません", "hero-label");
+        const msg = createEl("p", diseaseConfig.unresolvedRecoveryText, "hero-sentence");
+
+        const refBox = createEl("div", "", "pending-reference-box");
+        const refLabel = createEl(
+          "p",
+          `参考：${diseaseConfig.startDateLabel}だけを基準とした最短候補日`,
+          "pending-reference-label"
+        );
+        const refDate = createEl("p", formatJapaneseDate(result.onsetCandidate, true), "pending-reference-date");
+        const refNote = createEl(
+          "p",
+          `※${diseaseConfig.recoveryDateLabel}によっては、これより後ろの日付になります。`,
+          "timeline-status-sub"
+        );
+
+        refBox.appendChild(refLabel);
+        refBox.appendChild(refDate);
+        refBox.appendChild(refNote);
+
+        hero.appendChild(label);
+        hero.appendChild(msg);
+        hero.appendChild(refBox);
+        DOM.resultHero.appendChild(hero);
+      }
+
+      // 2. 出席停止期間
+      clearElement(DOM.resultPeriodContent);
+      if (result.isConfirmed) {
+        DOM.resultPeriodBlock.classList.remove("hidden");
+        const periodBox = createEl("div", "", "period-box");
+        const line1 = createEl("div", `${formatJapaneseDate(result.startDate, true)} から`);
+        const line2 = createEl("div", `${formatJapaneseDate(result.suspensionEndDate, true)} まで`);
+        periodBox.appendChild(line1);
+        periodBox.appendChild(line2);
+        DOM.resultPeriodContent.appendChild(periodBox);
+      } else {
+        DOM.resultPeriodBlock.classList.remove("hidden");
+        const periodBox = createEl("div", "", "period-box");
+        periodBox.textContent =
+          `${formatJapaneseDate(result.startDate, true)} から（終了日は${diseaseConfig.recoveryDateLabel}確定後に決まります）`;
+        DOM.resultPeriodContent.appendChild(periodBox);
+      }
+
+      // 3. 判定理由
+      clearElement(DOM.resultReasonContent);
+      const reasonList = createEl("ul", "", "reason-list");
+
+      if (result.isAsymptomatic) {
+        const item = createEl("li", "", "reason-item");
+        item.appendChild(
+          createEl(
+            "p",
+            `✓ ${diseaseConfig.asymptomatic.startDateLabel}後${diseaseConfig.asymptomatic.elapsedDays}日を経過`,
+            "reason-item-title"
+          )
+        );
+        item.appendChild(
+          createEl(
+            "p",
+            `${diseaseConfig.asymptomatic.startDateLabel}基準の候補日：${formatJapaneseDate(result.returnDate, false)}`,
+            "reason-item-detail"
+          )
+        );
+        reasonList.appendChild(item);
+        DOM.resultReasonContent.appendChild(reasonList);
+        DOM.resultReasonContent.appendChild(
+          createEl("p", diseaseConfig.asymptomatic.resultReasonText, "reason-summary")
+        );
+      } else {
+        // 発症日基準
+        const onsetItem = createEl("li", "", "reason-item");
+        onsetItem.appendChild(
+          createEl(
+            "p",
+            `✓ 発症後${diseaseConfig.onsetElapsedDays}日を経過`,
+            "reason-item-title"
+          )
+        );
+        onsetItem.appendChild(
+          createEl(
+            "p",
+            `${diseaseConfig.startDateLabel}基準の候補日：${formatJapaneseDate(result.onsetCandidate, false)}`,
+            "reason-item-detail"
+          )
+        );
+        reasonList.appendChild(onsetItem);
+
+        // 回復日基準
+        const recoveryItem = createEl("li", "", "reason-item");
+        recoveryItem.appendChild(
+          createEl(
+            "p",
+            `${result.isConfirmed ? "✓" : "・"} ${diseaseConfig.recoveryShortLabel}後${diseaseConfig.recoveryElapsedDays}日を経過`,
+            "reason-item-title"
+          )
+        );
+        recoveryItem.appendChild(
+          createEl(
+            "p",
+            result.isConfirmed
+              ? `${diseaseConfig.recoveryDateLabel}基準の候補日：${formatJapaneseDate(result.recoveryCandidate, false)}`
+              : `${diseaseConfig.recoveryDateLabel}が未確定のため算出できません`,
+            "reason-item-detail"
+          )
+        );
+        reasonList.appendChild(recoveryItem);
+
+        DOM.resultReasonContent.appendChild(reasonList);
+
+        let summaryText = diseaseConfig.resultReasonText + " ";
+        if (result.isConfirmed) {
+          if (result.decidingFactor === "both") {
+            summaryText += `両方の条件を満たす${formatJapaneseDate(result.returnDate, false)}を最短の登校可能日として表示しています。`;
+          } else {
+            summaryText += `両方の条件を満たす必要があるため、遅い方の${formatJapaneseDate(result.returnDate, false)}を最短の登校可能日として表示しています。`;
+          }
+        } else {
+          summaryText += `そのため、${diseaseConfig.recoveryDateLabel}が確定した後に改めて確認してください。`;
+        }
+        DOM.resultReasonContent.appendChild(createEl("p", summaryText, "reason-summary"));
+      }
+
+      // 4. 日付経過（縦型タイムライン）
+      clearElement(DOM.resultTimelineList);
+      const timelineItems = buildTimeline(result, diseaseConfig);
+      timelineItems.forEach((item) => {
+        const li = createEl("li", "", `timeline-item timeline-item--${item.type}`);
+
+        const dateCol = createEl("div", "", "timeline-date-col");
+        dateCol.appendChild(createEl("span", formatJapaneseDate(item.date, false), "timeline-date"));
+        dateCol.appendChild(createEl("span", `${item.dayNumber}日目`, "timeline-daycount"));
+
+        const statusCol = createEl("div", "", "timeline-status-col");
+        statusCol.appendChild(createEl("div", `${item.icon} ${item.label}`, "timeline-status-badge"));
+        if (item.subLabel) {
+          statusCol.appendChild(createEl("p", item.subLabel, "timeline-status-sub"));
+        }
+
+        li.appendChild(dateCol);
+        li.appendChild(statusCol);
+        DOM.resultTimelineList.appendChild(li);
+      });
+
+      // 5. 注意事項・学校からのお知らせ
+      clearElement(DOM.resultNoticesContent);
+
+      // 古い日付警告があれば表示
+      if (warnings && warnings.length > 0) {
+        const warnBox = createEl("div", "", "notice-box notice-box--school");
+        warnBox.appendChild(createEl("p", "入力日付の確認", "notice-box-title"));
+        warnings.forEach((w) => warnBox.appendChild(createEl("p", w)));
+        DOM.resultNoticesContent.appendChild(warnBox);
+      }
+
+      // 無症状コロナの注意
+      if (result.isAsymptomatic && diseaseConfig.asymptomatic.notice) {
+        const asymBox = createEl("div", "", "notice-box notice-box--post-return");
+        asymBox.appendChild(createEl("p", "無症状の場合の注意", "notice-box-title"));
+        asymBox.appendChild(createEl("p", diseaseConfig.asymptomatic.notice));
+        DOM.resultNoticesContent.appendChild(asymBox);
+      }
+
+      // 登校後の注意（新型コロナウイルス感染症など）
+      if (diseaseConfig.postReturnNotice) {
+        const postBox = createEl("div", "", "notice-box notice-box--post-return");
+        postBox.appendChild(createEl("p", "登校後の配慮について", "notice-box-title"));
+        postBox.appendChild(createEl("p", diseaseConfig.postReturnNotice));
+        DOM.resultNoticesContent.appendChild(postBox);
+      }
+
+      // 共通注意事項
+      const generalBox = createEl("div", "", "notice-box notice-box--general");
+      generalBox.appendChild(createEl("p", "判定結果の取扱い", "notice-box-title"));
+      APP_CONFIG.commonNoticeParagraphs.forEach((text) => {
+        generalBox.appendChild(createEl("p", text));
+      });
+      DOM.resultNoticesContent.appendChild(generalBox);
+
+      // 校内運用上の上限（国の一般基準と別枠で表示）
+      if (
+        result.diseaseId === "covid19" &&
+        APP_CONFIG.schoolPolicy.maximumDaysIsLocalRule &&
+        APP_CONFIG.schoolPolicy.covidAttendanceStopMaximumDays > 0
+      ) {
+        const schoolBox = createEl("div", "", "notice-box notice-box--school");
+        const schoolTitle = APP_CONFIG.schoolPolicy.schoolName
+          ? `${APP_CONFIG.schoolPolicy.schoolName}からのお知らせ`
+          : "学校からのお知らせ";
+        schoolBox.appendChild(createEl("p", schoolTitle, "notice-box-title"));
+        schoolBox.appendChild(
+          createEl(
+            "p",
+            `学校の取扱いでは、出席停止として扱う期間に上限（発症後${APP_CONFIG.schoolPolicy.covidAttendanceStopMaximumDays}日等）が定められている場合があります。`
+          )
+        );
+        schoolBox.appendChild(
+          createEl(
+            "p",
+            `上限を超えて体調不良が続く場合や、${APP_CONFIG.schoolPolicy.contactText}`
+          )
+        );
+        DOM.resultNoticesContent.appendChild(schoolBox);
+      }
+
+      // 結果セクションを表示し、見出しへスクロール
+      DOM.resultSection.classList.remove("hidden");
+      hasRenderedResult = true;
+      DOM.resultSection.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+
+    /**
+     * よくある質問（アコーディオン）を描画する
+     * @param {Array<{question: string, answers: Array<string>}>} items
+     */
+    function renderFaq(items) {
+      clearElement(DOM.faqContainer);
+      items.forEach((item) => {
+        const details = createEl("details", "", "accordion-item");
+        const summary = createEl("summary", item.question, "accordion-summary");
+        const body = createEl("div", "", "accordion-body");
+        item.answers.forEach((ans) => {
+          body.appendChild(createEl("p", ans));
+        });
+        details.appendChild(summary);
+        details.appendChild(body);
+        DOM.faqContainer.appendChild(details);
+      });
+    }
+
+    /**
+     * 公式情報リンクをAPP_CONFIGから安全に生成する
+     * @param {Array<{organization: string, label: string, url: string}>} links
+     */
+    function renderOfficialLinks(links) {
+      clearElement(DOM.officialLinksList);
+      links.forEach((link) => {
+        const safeUrl = sanitizeExternalUrl(link.url);
+        if (!safeUrl) return;
+
+        const li = createEl("li");
+        const anchor = createEl("a", "", "official-link-anchor");
+        anchor.href = safeUrl;
+        anchor.target = "_blank";
+        anchor.rel = "noopener noreferrer";
+
+        const textSpan = createEl("span", `${link.organization}：${link.label}`);
+        anchor.appendChild(textSpan);
+
+        if (safeUrl.toLowerCase().endsWith(".pdf")) {
+          const pdfBadge = createEl("span", "PDF", "file-type-badge");
+          anchor.appendChild(pdfBadge);
+        }
+
+        const extIcon = createEl("span", "↗", "external-icon");
+        extIcon.setAttribute("aria-hidden", "true");
+        anchor.appendChild(extIcon);
+
+        const srNote = createEl("span", "（新しいタブで開きます）", "sr-only");
+        anchor.appendChild(srNote);
+
+        li.appendChild(anchor);
+        DOM.officialLinksList.appendChild(li);
+      });
+    }
+
+    /**
+     * 免責事項を描画する
+     * @param {Array<string>} paragraphs
+     */
+    function renderDisclaimer(paragraphs) {
+      clearElement(DOM.disclaimerContent);
+      paragraphs.forEach((text) => {
+        DOM.disclaimerContent.appendChild(createEl("p", text));
+      });
+    }
+
+    /**
+     * 基準の変更履歴を描画する
+     * @param {Array<{version: string, date: string, summary: string}>} changeLog
+     */
+    function renderChangeLog(changeLog) {
+      clearElement(DOM.changelogList);
+      changeLog.forEach((entry) => {
+        const li = createEl("li", "", "changelog-item");
+        const meta = createEl(
+          "div",
+          `バージョン ${entry.version}（${formatJapaneseDateNoWeekday(entry.date)}）`,
+          "changelog-meta"
+        );
+        const summary = createEl("div", entry.summary);
+        li.appendChild(meta);
+        li.appendChild(summary);
+        DOM.changelogList.appendChild(li);
+      });
+    }
+
+    /**
+     * 入力内容と結果をすべて初期状態にリセットする
+     */
+    function resetForm() {
+      DOM.startDateInput.value = "";
+      DOM.recoveryDateInput.value = "";
+
+      const symptomaticRadio = DOM.form.querySelector('input[name="symptomStatus"][value="symptomatic"]');
+      if (symptomaticRadio) symptomaticRadio.checked = true;
+
+      const knownRadio = DOM.form.querySelector('input[name="recoveryStatus"][value="known"]');
+      if (knownRadio) knownRadio.checked = true;
+
+      clearValidationMessages();
+      updateFormVisibilityAndLabels();
+
+      DOM.resultSection.classList.add("hidden");
+      DOM.staleNotice.classList.add("hidden");
+      DOM.resultSection.classList.remove("is-stale");
+      hasRenderedResult = false;
+    }
+
+    /**
+     * 計算済み結果が表示されている状態で入力が変更された場合、再計算を促す表示にする
+     */
+    function markResultAsStale() {
+      if (hasRenderedResult) {
+        DOM.staleNotice.classList.remove("hidden");
+        DOM.resultSection.classList.add("is-stale");
+      }
+    }
+
+    /* ==========================================================================
+       イベントリスナー登録
+       ========================================================================== */
+
+    // 感染症の切り替え（入力値と結果をリセットして誤計算を防ぐ）
+    DOM.diseaseOptions.addEventListener("change", (event) => {
+      const target = event.target;
+      if (target && target.name === "disease" && target.value !== currentDiseaseId) {
+        currentDiseaseId = target.value;
+        resetForm();
+      }
+    });
+
+    // 症状の有無の切り替え（無症状へ切り替え時は不要項目を消去）
+    DOM.symptomOptions.addEventListener("change", () => {
+      const state = getFormState();
+      if (state.symptomStatus === "asymptomatic") {
+        DOM.recoveryDateInput.value = "";
+        const knownRadio = DOM.form.querySelector('input[name="recoveryStatus"][value="known"]');
+        if (knownRadio) knownRadio.checked = true;
+      }
+      clearValidationMessages();
+      updateFormVisibilityAndLabels();
+      markResultAsStale();
+    });
+
+    // 回復状況の切り替え
+    DOM.recoveryStatusOptions.addEventListener("change", () => {
+      const state = getFormState();
+      if (state.recoveryStatus === "unresolved") {
+        DOM.recoveryDateInput.value = "";
+      }
+      clearValidationMessages();
+      updateFormVisibilityAndLabels();
+      markResultAsStale();
+    });
+
+    // 日付変更時
+    DOM.startDateInput.addEventListener("input", () => {
+      clearValidationMessages();
+      markResultAsStale();
+    });
+
+    DOM.recoveryDateInput.addEventListener("input", () => {
+      clearValidationMessages();
+      markResultAsStale();
+    });
+
+    // フォーム送信（計算実行）
+    DOM.form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      clearValidationMessages();
+
+      const formState = getFormState();
+      const validation = validateInputs(formState);
+
+      if (!validation.isValid) {
+        renderErrorsAndFocus(validation.errors);
+        return;
+      }
+
+      // 古い日付の警告があれば入力欄の下にも表示（計算は続行）
+      if (validation.warnings.length > 0) {
+        DOM.warningStartDate.textContent = `⚠ ${validation.warnings[0]}`;
+        DOM.warningStartDate.classList.remove("hidden");
+      }
+
+      const diseaseConfig = APP_CONFIG.diseases[formState.diseaseId];
+      const isAsymptomatic =
+        formState.diseaseId === "covid19" && formState.symptomStatus === "asymptomatic";
+      const isRecoveryResolved = formState.recoveryStatus === "known";
+
+      let result;
+      if (formState.diseaseId === "influenza") {
+        result = calculateInfluenzaReturnDate(
+          {
+            startDate: validation.parsedDates.startDate,
+            recoveryDate: validation.parsedDates.recoveryDate,
+            isRecoveryResolved
+          },
+          diseaseConfig
+        );
+      } else {
+        result = calculateCovidReturnDate(
+          {
+            startDate: validation.parsedDates.startDate,
+            recoveryDate: validation.parsedDates.recoveryDate,
+            isRecoveryResolved,
+            isAsymptomatic
+          },
+          diseaseConfig
+        );
+      }
+
+      renderResult(result, diseaseConfig, validation.warnings);
+    });
+
+    // リセットボタン
+    DOM.resetButton.addEventListener("click", () => {
+      resetForm();
+      DOM.startDateInput.focus();
+    });
+
+    // 印刷ボタン
+    DOM.printButton.addEventListener("click", () => {
+      window.print();
+    });
+
+    // 初期化実行
+    initializeStaticSections();
+  </script>
+</body>
+</html>
